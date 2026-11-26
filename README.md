@@ -1,73 +1,83 @@
-# CISC 483 — NBA Game Win-Probability Model
+# NBA Win Predictor
 
-Predicts the probability that the home team beats the away team using
-historical NBA data, then compares fair odds against sportsbook lines
-(DraftKings / FanDuel / Kalshi).
+A CISC 483 project that estimates the probability of the home team winning an NBA game. It uses historical game data to compare logistic regression and a PyTorch neural network, then compares model probabilities with odds from DraftKings, FanDuel, and Kalshi.
 
 **Team:** Donald Lafferty, John Wisniewski, Tito Olubakinde
 
----
+## Data and features
 
-## What it does
+The dataset includes NBA regular season games from the 2019–20 through 2024–25 seasons, collected using `nba_api`.
 
-| Step | File | What it produces |
-|------|------|------------------|
-| 1 | `01_fetch_data.py`     | `data/raw_games.csv`  every NBA regular-season game from 2019-20 through 2024-25, pulled live from `nba_api`. |
-| 2 | `02_build_features.py` | `data/features.csv`  one row per game with engineered features (rolling win %, net rating, rest days, season win %), built with a strict no-leakage rule. |
-| 3 | `03_train_models.py`   | Trains **two** models: Logistic Regression and a PyTorch Neural Network. Saves them to `models/`, and saves `training_curve.png` for the NN. Trains on all seasons EXCEPT 2024-25. |
-| 4 | `04_evaluate.py`       | Prints log loss / Brier / AUC / accuracy for both models + naive baseline on the 2024-25 hold-out, and writes `results.csv`. |
-| 5 | `05_predict.py`        | Predicts any matchup from the command line, with either model: `python 05_predict.py --home BOS --away LAL --model neural_net` |
+Features include rolling win percentage, net rating, rest days, and season win percentage. Each game's features use only information available before that game.
 
-Plus one shared module:
+The 2024–25 season is reserved for testing. Earlier seasons are used for training and validation.
 
-* `nn_model.py` — defines the neural network architecture (used by training, evaluation, and prediction).
+## Project files
 
----
+`01_fetch_data.py` collects game data and saves it to `data/raw_games.csv`.
 
-## How to run 
-### 1. Install Python
+`02_build_features.py` calculates the features for each game and saves them to `data/features.csv`.
+
+`03_train_models.py` trains both models, saves them in `models/`, and generates `training_curve.png` for the neural network.
+
+`04_evaluate.py` evaluates both models and a naive baseline on the 2024–25 season. It reports log loss, Brier score, AUC, and accuracy, and saves the results to `results.csv`.
+
+`05_predict.py` predicts the home team's win probability for a matchup.
+
+`nn_model.py` defines the neural network used by the training, evaluation, and prediction scripts.
+
+## Setup
+
+With Python installed, create a virtual environment and install the dependencies:
 
 ```bash
 python3 -m venv venv
-source venv/bin/activate         
+source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-###pipeline
+## Training and evaluation
+
+Run these scripts in order:
 
 ```bash
-python 01_fetch_data.py       
-python 02_build_features.py  
-python 03_train_models.py     
-python 04_evaluate.py          
+python 01_fetch_data.py
+python 02_build_features.py
+python 03_train_models.py
+python 04_evaluate.py
 ```
 
-* `models/logistic_regression.joblib`
-* `models/neural_net.pt`
-* `training_curve.png`
+The trained models are saved as `models/logistic_regression.joblib` and `models/neural_net.pt`. The neural network's training curve is saved as `training_curve.png`.
 
-### 3. Predict a single matchup with either model
+## Predict a matchup
+
+Use NBA team abbreviations to specify the home and away teams:
 
 ```bash
-python 05_predict.py --home BOS --away LAL                             
+python 05_predict.py --home BOS --away LAL
+```
+
+To choose a model explicitly:
+
+```bash
 python 05_predict.py --home DEN --away GSW --model logistic_regression
 python 05_predict.py --home BOS --away LAL --model neural_net
 ```
 
----
+## Models
 
-## The two models
+### Logistic regression
 
-| Model | What it is | "Iterations" knob |
-|-------|------------|--------------------|
-| **Logistic Regression** | Linear baseline, interpretable coefficients | `max_iter` (LBFGS solver until convergence) |
-| **Neural Network** | PyTorch MLP: 12 → 32 → 16 → 1, ReLU + Dropout(0.2) | `N_EPOCHS=80`, early stopping patience=12 |
+The logistic regression model provides an interpretable baseline. It uses the LBFGS solver, with `max_iter` controlling the maximum number of optimization iterations.
 
-The neural network uses real **epochs** (full passes through the training data) with:
-* Binary cross-entropy loss (= log loss, our primary metric)
-* Adam optimizer, learning rate 1e-3, batch size 64
-* Mini-batch SGD on an 85/15 train/validation split
-* Early stopping on validation loss
-* Best weights restored before saving
+### Neural network
 
----
+The PyTorch model has 12 input features, hidden layers with 32 and 16 neurons, and one output. It uses ReLU activations and dropout with a rate of 0.2.
+
+Training uses binary cross entropy loss and the Adam optimizer, with a learning rate of 0.001 and a batch size of 64. The training data is split into 85% for training and 15% for validation.
+
+The model trains for up to 80 epochs. Early stopping ends training if validation loss does not improve for 12 consecutive epochs, and the best weights are restored before saving.
+
+## Evaluation
+
+Log loss is the primary metric because the goal is to predict win probabilities. Brier score, AUC, and accuracy provide additional ways to compare both models with the naive baseline.
